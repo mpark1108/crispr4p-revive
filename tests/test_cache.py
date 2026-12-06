@@ -44,11 +44,11 @@ class TestResultCache(unittest.TestCase):
 
             self.assertTrue(cache_directory.is_dir())
             self.assertEqual(
-                "SPCC1322.13_v4_n0.pickle",
+                f"SPCC1322.13_v{PRECOMPUTED_VERSION}_n0.pickle",
                 Path(gene_path).name,
             )
             self.assertEqual(
-                "III_100_200_v4_n2.pickle",
+                f"III_100_200_v{PRECOMPUTED_VERSION}_n2.pickle",
                 Path(region_path).name,
             )
 
@@ -160,41 +160,26 @@ class TestPrimerDesignCacheAdapters(unittest.TestCase):
 
             self.assertTrue(cache_directory.is_dir())
             self.assertEqual(
-                "SPCC1322.13_v4_n0.pickle",
+                f"SPCC1322.13_v{PRECOMPUTED_VERSION}_n0.pickle",
                 Path(gene_path).name,
             )
             self.assertEqual(
-                "III_100_200_v4_n2.pickle",
+                f"III_100_200_v{PRECOMPUTED_VERSION}_n2.pickle",
                 Path(region_path).name,
             )
 
-    def test_run_remains_validation_and_cache_orchestration_adapter(self):
-        designer = PrimerDesign.__new__(PrimerDesign)
-        designer.checkCoords_ = Mock()
-        designer._genPrecomputedName = Mock(return_value="result.pickle")
-        designer._isPrecomputed = Mock(return_value=None)
-        designer.run_ = Mock(return_value=CACHE_RESULT)
+            designer.chromosomesData = {"III": SimpleNamespace(sequence="A" * 200)}
+            designer.run_ = Mock(return_value=CACHE_RESULT)
+            cold = designer.run("III", "100", "200", 2, None)
+            warm = designer.run("III", "100", "200", 2, None)
 
-        with patch(
-            "crispr4p.crispr4p.get_cached",
-            side_effect=lambda path, compute, is_cached: compute(),
-        ) as cached:
-            result = designer.run("III", "100", "200", 2, "ade6")
-
-        self.assertEqual(CACHE_RESULT, result)
-        designer.checkCoords_.assert_called_once_with("III", "100", "200")
-        designer._genPrecomputedName.assert_called_once_with(
-            "ade6",
-            2,
-            "III",
-            "100",
-            "200",
-        )
-        designer.run_.assert_called_once_with("III", 100, 200, 2, "ade6")
-        cache_path, compute, is_cached = cached.call_args.args
-        self.assertEqual("result.pickle", cache_path)
-        self.assertTrue(callable(compute))
-        self.assertIs(designer._isPrecomputed, is_cached)
+            self.assertEqual(CACHE_RESULT, cold)
+            self.assertEqual(cold, warm)
+            self.assertEqual(CACHE_RESULT, pickle.loads(Path(region_path).read_bytes()))
+            designer.run_.assert_called_once_with("III", 100, 200, 2, None)
+            with self.assertRaises(AssertionError):
+                designer.run("III", "100", "201", 2, None)
+            self.assertEqual(1, designer.run_.call_count)
 
 
 if __name__ == "__main__":

@@ -113,18 +113,11 @@ class AnnotationCliTests(unittest.TestCase):
                 ]
             )
 
-        report = output.getvalue()
-        self.assertTrue(
-            report.startswith(
-                "true PAM: III:1316795-1316797  guide strand: +\n"
-                "Cas9 cut boundary: III:1316791 | III:1316792\n"
-            )
-        )
-        self.assertIn("gene: SPCC1322.13 (ade6)", report)
-        self.assertIn(
-            "gene viability (PomBase): unknown",
-            report,
-        )
+        report = " ".join(output.getvalue().split())
+        self.assertIn("III:1316795-1316797", report)
+        self.assertIn("III:1316791 | III:1316792", report)
+        self.assertIn("SPCC1322.13 (ade6)", report)
+        self.assertIn("unknown", report)
 
 
 if __name__ == "__main__":

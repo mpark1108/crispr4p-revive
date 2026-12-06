@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 from crispr4p.coordinates import (
     cut_from_pam,
@@ -122,29 +121,6 @@ class TestPrimerDesignCoordinateAdapter(unittest.TestCase):
                 "1",
                 str(len(sequence) + 1),
             )
-
-    def test_adapter_looks_up_chromosome_and_delegates(self):
-        sequence = synthetic_sequence()
-        chromosome = chromosomeFasta("synthetic description\n" + sequence)
-        designer = PrimerDesign.__new__(PrimerDesign)
-        designer.chromosomesData = {"synthetic": chromosome}
-        hit = NGG("synthetic", 51, 1, PLUS_GUIDE, "TGG")
-        sentinel = object()
-
-        with patch(
-            "crispr4p.crispr4p.hit_coordinates",
-            return_value=sentinel,
-        ) as normalize:
-            result = designer.getOligoHitCoordinates(hit)
-
-        self.assertIs(sentinel, result)
-        normalize.assert_called_once_with(
-            hit.pos,
-            hit.strand,
-            hit.pam,
-            chromosome.sequence,
-            designer.reverseComplement,
-        )
 
     def test_adapter_preserves_missing_chromosome_error(self):
         designer = PrimerDesign.__new__(PrimerDesign)

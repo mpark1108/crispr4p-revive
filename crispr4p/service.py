@@ -22,9 +22,11 @@ from .primers import (
     PrimerNotFoundError,
     insertion_checks as design_insertion_checks,
     insertion_primers as design_insertion_primers,
+    outer_primers,
 )
 from .resources import GeneNameNotFoundError
 from .restoration import build_donor as build_restoration_donor
+from .restoration import pcr_donor
 from .spedit import has_bsai, make_oligos
 
 
@@ -449,6 +451,21 @@ class Crispr4pService:
         except PrimerNotFoundError:
             base_pair = None
 
+        restoration = None
+        validation = None
+        if base_pair is not None:
+            restoration = pcr_donor(
+                reference, cut_coordinates, base_pair,
+                arm_length=arm_length, window=window,
+            )
+            try:
+                validation = outer_primers(
+                    reference, restoration.start, restoration.end,
+                    insert_length=len(cassette.sequence),
+                )
+            except PrimerNotFoundError:
+                pass
+
         core = cassette.orient(coding_strand)
         options = []
         for item in CASSETTE_FORMATS:
@@ -515,6 +532,11 @@ class Crispr4pService:
                     spanning=pair,
                     checks=checks,
                     digest=digest,
+                    restoration=restoration,
+                    validation=(
+                        replace(validation, insert_length=len(insert))
+                        if validation is not None else None
+                    ),
                 )
             )
         return tuple(options)

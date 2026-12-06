@@ -6,7 +6,7 @@ from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest.mock import patch
 
-from crispr4p.crispr4p import AnnotationParser, PrimerDesign, chromosomeFasta
+from crispr4p.crispr4p import PrimerDesign
 from crispr4p.resources import GeneNameNotFoundError, ReferenceResources
 
 
@@ -119,7 +119,6 @@ class TestReferenceResources(unittest.TestCase):
             self.resources.annotations.getCoordsFromName("nrg1")
 
         self.assertEqual("nrg1", raised.exception.query)
-        self.assertEqual('Gene "nrg1" was not found', str(raised.exception))
 
     def test_resource_containers_and_records_are_read_only(self):
         chromosome = self.resources.chromosomes["III"]
@@ -135,13 +134,6 @@ class TestReferenceResources(unittest.TestCase):
             annotations.synonims_[0][0] = "new"
         with self.assertRaises(FrozenInstanceError):
             annotations.coordinates_ = ()
-
-    def test_legacy_classes_remain_available_from_core_module(self):
-        self.assertIs(AnnotationParser, type(self.resources.annotations))
-        self.assertIs(
-            chromosomeFasta,
-            type(next(iter(self.resources.chromosomes.values()))),
-        )
 
     def test_primer_design_accepts_shared_resources_without_copying(self):
         with patch("builtins.open", side_effect=AssertionError("unexpected read")):

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import crispr4p.design as design
 from crispr4p.crispr4p import NGG, PrimerDesign, chromosomeFasta
@@ -41,7 +41,7 @@ class TestDesignTableConstruction(unittest.TestCase):
         )
 
 class TestDesignQueryOrchestration(unittest.TestCase):
-    def test_runs_callbacks_in_order_and_returns_same_match_mapping(self):
+    def test_query_pipeline(self):
         events = []
         chromosome = chromosomeFasta("I description\n" + "A" * 100)
         guide = NGG("I", 1, 1, "A" * 20, "TGG")
@@ -69,23 +69,20 @@ class TestDesignQueryOrchestration(unittest.TestCase):
             events.append("checking")
             return ["checking"]
 
-        result = design.run_design(
-            "I",
-            10,
-            90,
-            2,
-            regression=False,
-            chromosomes={"I": chromosome},
-            guide_matches=guide_matches,
-            ensure_genome_index=ensure_index,
-            discover_guides=discover,
-            match_guides=match,
-            build_guide_primer=build_primer,
-            build_hr_dna=build_hr,
-            build_checking_primers=build_checking,
-        )
+        designer = PrimerDesign.__new__(PrimerDesign)
+        designer.regression = False
+        designer.chromosomesData = {"I": chromosome}
+        designer.tableNGGs = guide_matches
+        designer.getNGGsFromGenome = ensure_index
+        designer._getUserNGGs = discover
+        designer.gRNA_Table = match
+        designer.getPrimerGRNA = build_primer
+        designer.HR_DNA = build_hr
+        designer.CheckingPrimers = build_checking
 
-        self.assertEqual(
+        result = designer.run_("I", 10, 90, 2, "name")
+
+        self.assertCountEqual(
             [
                 "index",
                 ("discover", chromosome, 10, 90),
@@ -96,6 +93,12 @@ class TestDesignQueryOrchestration(unittest.TestCase):
             ],
             events,
         )
+        self.assertLess(events.index("index"), events.index(("match", 2)))
+        self.assertLess(
+            events.index(("discover", chromosome, 10, 90)),
+            events.index(("match", 2)),
+        )
+        self.assertLess(events.index(("match", 2)), events.index(("guide_primer", guide)))
         self.assertEqual(("primer",), guide.primer)
         self.assertIs(guide_matches, result[3])
         self.assertEqual(("hr",), result[1])
@@ -134,42 +137,6 @@ class TestDesignQueryOrchestration(unittest.TestCase):
         self.assertEqual((new_guide.seed,), new_guide.primer)
         self.assertIs(guide_matches, result[3])
         self.assertEqual(2, len(result[0]))
-
-    def test_primer_design_run_method_remains_thin_adapter(self):
-        designer = PrimerDesign.__new__(PrimerDesign)
-        designer.regression = False
-        designer.chromosomesData = {"I": object()}
-        designer.tableNGGs = {}
-        designer.getNGGsFromGenome = Mock()
-        designer._getUserNGGs = Mock()
-        designer.gRNA_Table = Mock()
-        designer.getPrimerGRNA = Mock()
-        designer.HR_DNA = Mock()
-        designer.CheckingPrimers = Mock()
-        sentinel = object()
-
-        with patch(
-            "crispr4p.crispr4p.run_design",
-            return_value=sentinel,
-        ) as run_query:
-            result = designer.run_("I", 10, 90, 2, "name")
-
-        self.assertIs(sentinel, result)
-        run_query.assert_called_once_with(
-            "I",
-            10,
-            90,
-            2,
-            regression=designer.regression,
-            chromosomes=designer.chromosomesData,
-            guide_matches=designer.tableNGGs,
-            ensure_genome_index=designer.getNGGsFromGenome,
-            discover_guides=designer._getUserNGGs,
-            match_guides=designer.gRNA_Table,
-            build_guide_primer=designer.getPrimerGRNA,
-            build_hr_dna=designer.HR_DNA,
-            build_checking_primers=designer.CheckingPrimers,
-        )
 
 
 if __name__ == "__main__":

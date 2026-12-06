@@ -261,6 +261,63 @@ def insertion_primers(
     )
 
 
+def outer_primers(
+    reference,
+    start,
+    end,
+    insert_length=23,
+    window=300,
+    primer_designer=design_primers,
+):
+    """Design genomic checks outside a donor's [start, end) interval."""
+    if window < 1 or insert_length < 1:
+        raise ValueError("primer lengths and window are invalid")
+    reference = reference.upper()
+    try:
+        left, right = _flanks(reference, start, end, window, 18)
+    except FlankError as error:
+        raise PrimerNotFoundError(str(error)) from error
+
+    donor_length = end - start
+    if donor_length < 1:
+        raise ValueError("donor interval must not be empty")
+    right_start = len(left) + donor_length
+    template = left + reference[start:end] + right
+    sequence_args = {
+        "SEQUENCE_ID": "restoration_check",
+        "SEQUENCE_TEMPLATE": template,
+        "SEQUENCE_INCLUDED_REGION": [0, len(template)],
+        "SEQUENCE_EXCLUDED_REGION": [[len(left), donor_length]],
+        "SEQUENCE_PRIMER_PAIR_OK_REGION_LIST": [
+            [0, len(left), right_start, len(right)]
+        ],
+    }
+    # Prefer a compact product, then widen without changing primer quality.
+    for lower, upper in ((36, 200), (201, 400), (401, 2 * window)):
+        upper = min(upper, len(left) + len(right))
+        if lower > upper:
+            continue
+        settings = _primer_settings((donor_length + lower, donor_length + upper))
+        settings["PRIMER_PICK_INTERNAL_OLIGO"] = 0
+        settings["PRIMER_NUM_RETURN"] = 1
+        answer = primer_designer(sequence_args, settings)
+        if answer.get("PRIMER_PAIR_NUM_RETURNED", 0) < 1:
+            continue
+        return InsertionPrimerPair(
+            forward=answer["PRIMER_LEFT_0_SEQUENCE"],
+            reverse=answer["PRIMER_RIGHT_0_SEQUENCE"],
+            forward_tm=answer["PRIMER_LEFT_0_TM"],
+            reverse_tm=answer["PRIMER_RIGHT_0_TM"],
+            wt_product_size=answer["PRIMER_PAIR_0_PRODUCT_SIZE"],
+            insert_length=insert_length,
+            # Positions use the local window, as for insertion_primers.
+            forward_start=answer["PRIMER_LEFT_0"][0],
+            reverse_end=answer["PRIMER_RIGHT_0"][0],
+        )
+
+    raise PrimerNotFoundError("Primer3 could not find an outer validation pair")
+
+
 def insertion_checks(
     reference,
     cut,

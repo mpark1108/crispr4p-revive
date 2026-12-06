@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from .disruption import CassetteFormat
 from .primers import InsertionChecks, InsertionPrimerPair
+from .restoration import PcrDonor
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +29,8 @@ class CassetteOption:
     spanning: InsertionPrimerPair | None
     checks: InsertionChecks | None
     digest: DigestResult | None
+    restoration: PcrDonor | None = None
+    validation: InsertionPrimerPair | None = None
 
 
 def find_sites(sequence, site):

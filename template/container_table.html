@@ -41,7 +41,7 @@
     <div class="l_field">Cas9 cut:</div><div class="r_field" id="selected_cut"></div><br>
 
     <h5 class="annotation_heading">Cut-site annotation</h5>
-    <div class="annotation_provenance">source: packaged PomBase GFF3 and gene viability snapshot</div>
+    <div class="annotation_provenance">source: packaged PomBase GFF3 and gene_viability.tsv snapshot</div>
     <div id="cut_annotation_summary" class="annotation_summary"></div>
     <details id="cut_annotation_details" class="annotation_details">
       <summary>More cut-site details</summary>
@@ -115,13 +115,13 @@
   </div>
 
   <h3 id="stop_cassette_header" class="toggle_header project_workflow_header" style="display: none;">
-    <button type="button" class="toggle_button" aria-expanded="false" aria-controls="stop_cassette_design" onclick="toggle_interface(document.getElementById('stop_cassette_design'), this)">Stop-Cassette Disruption Design</button>
+    <button type="button" class="toggle_button" aria-expanded="false" aria-controls="stop_cassette_design" onclick="toggle_interface(document.getElementById('stop_cassette_design'), this)">Disruption Design</button>
   </h3>
   <div id="stop_cassette_design" class="workflow_section project_workflow" style="display: none;">
     <div id="stop_cassette_status"></div>
     <div id="stop_cassette_content">
     <details id="disruption_cassette_details" class="annotation_details">
-    <summary>Disruption cassette</summary>
+    <summary>Disruption cassette details</summary>
     <div class="l_field">Cassette sequence (coding strand):</div><div class="r_field" id="stop_cassette_sequence"></div><br>
     <div class="l_field">Length:</div><div class="r_field" id="stop_cassette_length"></div><br>
     <div class="l_field">Rescue protospacer:</div><div class="r_field" id="rescue_protospacer"></div><br>
@@ -134,7 +134,7 @@
     </details>
 
     <details id="disruption_donor_details" class="annotation_details">
-    <summary>Disruption donor</summary>
+    <summary>Disruption donor details</summary>
     <div class="l_field">Homology arm length:</div><div class="r_field" id="donor_arm_length"></div><br>
     <div class="l_field">Left homology arm:</div><div class="r_field" id="donor_left_arm"></div><br>
     <div class="l_field field_break">Oriented cassette (forward):</div><div class="r_field" id="donor_insert"></div><br>
@@ -212,37 +212,53 @@
     <div class="l_field">Internal BsaI site check:</div><div class="r_field" id="restoration_bsai"></div><br>
 
     <details id="restoration_donor_details" class="annotation_details">
-    <summary>Restoration donor</summary>
-    <div class="l_field">Homology arm length:</div><div class="r_field" id="restoration_arm_length"></div><br>
+    <summary>Restoration donor details</summary>
+    <div class="l_field">Left homology arm length:</div><div class="r_field" id="restoration_left_length"></div><br>
     <div class="l_field">WT left homology arm:</div><div class="r_field" id="restoration_left_arm"></div><br>
+    <div class="l_field">Right homology arm length:</div><div class="r_field" id="restoration_right_length"></div><br>
     <div class="l_field">WT right homology arm:</div><div class="r_field" id="restoration_right_arm"></div><br>
     <div class="l_field">Complete donor (forward):</div><div class="r_field" id="restoration_sequence"></div><br>
     <div class="l_field">Reverse complement:</div><div class="r_field" id="restoration_reverse"></div><br>
     <div class="l_field">Total donor length:</div><div class="r_field" id="restoration_total_length"></div><br>
     </details>
 
-    <h5>HR-template construction oligos (restoration)</h5>
-    <div class="l_field">HRfw:</div><div class="r_field" id="restoration_hrfw"></div><br>
-    <div class="l_field">HRrv:</div><div class="r_field" id="restoration_hrrv"></div><br>
-    <div class="l_field">Overlap sequence (forward):</div><div class="r_field" id="restoration_hr_overlap"></div><br>
-    <div class="l_field">Overlap sequence (reverse):</div><div class="r_field" id="restoration_hr_overlap_reverse"></div><br>
-    <div class="l_field">Overlap length:</div><div class="r_field" id="restoration_hr_overlap_length"></div><br>
-    <div class="l_field">Expected HR-template product:</div><div class="r_field" id="restoration_hr_product_length"></div><br>
+    <h5>Restoration donor amplification (WT colony PCR)</h5>
+    <div id="restoration_pcr_status" data-report-status></div>
+    <div id="restoration_pcr_content">
+    <div class="l_field">Forward primer:</div><div class="r_field" id="restoration_pcr_forward"></div><br>
+    <div class="l_field">Forward primer Tm:</div><div class="r_field" id="restoration_pcr_forward_tm"></div><br>
+    <div class="l_field">Reverse primer:</div><div class="r_field" id="restoration_pcr_reverse"></div><br>
+    <div class="l_field">Reverse primer Tm:</div><div class="r_field" id="restoration_pcr_reverse_tm"></div><br>
+    <div class="l_field">Expected donor product:</div><div class="r_field" id="restoration_pcr_size"></div><br>
+    </div>
 
     <h5>PCR validation</h5>
-    <div class="l_field">CkFw:</div><div class="r_field" id="restoration_primer_forward"></div><br>
-    <div class="l_field">CkFw Tm:</div><div class="r_field" id="restoration_primer_forward_tm"></div><br>
-    <div class="l_field">CkRv:</div><div class="r_field" id="restoration_primer_reverse"></div><br>
-    <div class="l_field">CkRv Tm:</div><div class="r_field" id="restoration_primer_reverse_tm"></div><br>
-    <div class="l_field">Expected restored product:</div><div class="r_field" id="restoration_product_size"></div><br>
+    <div id="restoration_validation_status" data-report-status></div>
+    <div id="restoration_validation_content">
+    <div class="l_field">Forward primer:</div><div class="r_field" id="restoration_primer_forward"></div><br>
+    <div class="l_field">Forward primer Tm:</div><div class="r_field" id="restoration_primer_forward_tm"></div><br>
+    <div class="l_field">Reverse primer:</div><div class="r_field" id="restoration_primer_reverse"></div><br>
+    <div class="l_field">Reverse primer Tm:</div><div class="r_field" id="restoration_primer_reverse_tm"></div><br>
+    <div class="l_field">Expected WT/restored product:</div><div class="r_field" id="restoration_product_size"></div><br>
+    <div class="l_field">Expected disrupted product:</div><div class="r_field" id="restoration_disrupted_size"></div><br>
+    </div>
+    </div>
+  </div>
+
+  <div id="order_report" class="design_report" style="display: none;">
+    <h3>Order Summary</h3>
+    <textarea id="order_text" readonly aria-label="Order summary"></textarea>
+    <div class="report_actions">
+      <button type="button" onclick="copy_report('order');">Copy</button>
+      <span id="copy_order_status" aria-live="polite"></span>
     </div>
   </div>
 
   <div id="design_report" class="design_report" style="display: none;">
-    <h3>Copyable report</h3>
-    <textarea id="report_text" readonly aria-label="Copyable design report"></textarea>
+    <h3>Full Report</h3>
+    <textarea id="report_text" readonly aria-label="Full report"></textarea>
     <div class="report_actions">
-      <button type="button" onclick="copy_report();">Copy report</button>
+      <button type="button" onclick="copy_report();">Copy</button>
       <span id="copy_report_status" aria-live="polite"></span>
     </div>
   </div>
@@ -267,7 +283,7 @@
     function append_field(parent, label, value, class_name) {
       var row = document.createElement("div");
       row.className = "annotation_field" + (class_name ? " " + class_name : "");
-      if (label === "Gene viability" && value === "inviable (essential)") {
+      if (label === "Gene essentiality" && value === "Essential") {
         row.className += " annotation_warning";
       }
 
@@ -349,7 +365,7 @@
             nearby.direction + " nearest gene",
             nearby.display_name + "; " + nearby.distance + " bp from cut"
           );
-          append_field(summary, "Gene viability", nearby.viability);
+          append_field(summary, "Gene essentiality", nearby.viability);
         }
       } else {
         if (candidate.gene_count > 1) {
@@ -389,7 +405,7 @@
           }
           append_field(
             summary,
-            "Gene viability",
+            "Gene essentiality",
             gene.viability
           );
         }
@@ -399,7 +415,7 @@
         var detail_gene = candidate.genes[detail_gene_index];
         append_heading(details, detail_gene.display_name);
         append_field(details, "Gene type", detail_gene.gene_type);
-        append_field(details, "Gene viability", detail_gene.viability);
+        append_field(details, "Gene essentiality", detail_gene.viability);
 
         for (var context_index = 0; context_index < detail_gene.contexts.length; context_index++) {
           var context = detail_gene.contexts[context_index];
@@ -451,7 +467,7 @@
           append_field(details, "Gene type", detail_nearby.gene_type);
           append_field(details, "Coordinates", detail_nearby.start + "-" + detail_nearby.end);
           append_field(details, "Distance from cut", detail_nearby.distance + " bp");
-          append_field(details, "Gene viability", detail_nearby.viability);
+          append_field(details, "Gene essentiality", detail_nearby.viability);
         }
       }
 
@@ -601,20 +617,34 @@
         hr_product_length;
     }
 
-    function update_restoration(guide_number, cassette) {
+    function show_pcr_pair(prefix, pair) {
+      document.getElementById(prefix + "_forward").textContent =
+        "5'-" + pair.forward + "-3'";
+      document.getElementById(prefix + "_forward_tm").textContent =
+        Math.round(pair.forward_tm) + " °C";
+      document.getElementById(prefix + "_reverse").textContent =
+        "5'-" + pair.reverse + "-3'";
+      document.getElementById(prefix + "_reverse_tm").textContent =
+        Math.round(pair.reverse_tm) + " °C";
+    }
+
+    function update_restoration(guide_number, cassette, option) {
       var index = Number(guide_number);
       var annotation = annotation_rows[index];
       var non_coding = annotation && annotation.coding_target === false;
       var content = document.getElementById("restoration_content");
       var fields = [
         "restoration_forward_oligo", "restoration_reverse_oligo",
-        "restoration_bsai", "restoration_arm_length",
+        "restoration_bsai", "restoration_left_length", "restoration_right_length",
         "restoration_left_arm", "restoration_right_arm",
         "restoration_sequence", "restoration_reverse",
-        "restoration_total_length", "restoration_hrfw",
-        "restoration_hrrv", "restoration_hr_overlap",
-        "restoration_hr_overlap_reverse", "restoration_hr_overlap_length",
-        "restoration_hr_product_length"
+        "restoration_total_length", "restoration_pcr_forward",
+        "restoration_pcr_forward_tm", "restoration_pcr_reverse",
+        "restoration_pcr_reverse_tm", "restoration_pcr_size",
+        "restoration_primer_forward", "restoration_primer_forward_tm",
+        "restoration_primer_reverse", "restoration_primer_reverse_tm",
+        "restoration_product_size", "restoration_disrupted_size",
+        "restoration_pcr_status", "restoration_validation_status"
       ];
       for (var field_index = 0; field_index < fields.length; field_index++) {
         document.getElementById(fields[field_index]).textContent = "";
@@ -623,6 +653,9 @@
       document.getElementById("restoration_status").textContent =
         non_coding ? "Selected target is non-coding." : "";
       content.style.display = non_coding ? "none" : "";
+      document.getElementById("restoration_donor_details").style.display = "none";
+      document.getElementById("restoration_pcr_content").style.display = "none";
+      document.getElementById("restoration_validation_content").style.display = "none";
       if (non_coding || !cassette) {
         return;
       }
@@ -636,40 +669,50 @@
         cassette.has_internal_bsai
       );
 
-      var donor = restoration_rows[index];
-      if (!donor) {
+      if (!option) {
         return;
       }
-      var sequence = donor.left_arm + donor.right_arm;
-      document.getElementById("restoration_arm_length").textContent =
-        donor.arm_length + " bp each";
+      var donor = option.restoration;
+      var pair = option.primers;
+      if (!donor || !pair) {
+        document.getElementById("restoration_pcr_status").textContent =
+          "No donor-amplification primer pair was found.";
+        document.getElementById("restoration_validation_status").textContent =
+          "Not available without a donor-amplification pair.";
+        return;
+      }
+      document.getElementById("restoration_donor_details").style.display = "";
+      document.getElementById("restoration_pcr_content").style.display = "";
+      document.getElementById("restoration_left_length").textContent =
+        donor.left_arm.length + " bp";
+      document.getElementById("restoration_right_length").textContent =
+        donor.right_arm.length + " bp";
       document.getElementById("restoration_left_arm").textContent =
         "5'-" + donor.left_arm + "-3'";
       document.getElementById("restoration_right_arm").textContent =
         "5'-" + donor.right_arm + "-3'";
       document.getElementById("restoration_sequence").textContent =
-        "5'-" + sequence + "-3'";
+        "5'-" + donor.sequence + "-3'";
       document.getElementById("restoration_reverse").textContent =
-        "5'-" + rev_complement(sequence) + "-3'";
+        "5'-" + donor.reverse + "-3'";
       document.getElementById("restoration_total_length").textContent =
-        sequence.length + " bp";
-      var oligos = hr_oligos(
-        sequence,
-        sequence.length - donor.hrrv_length,
-        donor.hrfw_length
-      );
-      document.getElementById("restoration_hrfw").textContent =
-        "5'-" + oligos.forward + "-3' (" + oligos.forward.length + " nt)";
-      document.getElementById("restoration_hrrv").textContent =
-        "5'-" + oligos.reverse + "-3' (" + oligos.reverse.length + " nt)";
-      document.getElementById("restoration_hr_overlap").textContent =
-        "5'-" + oligos.overlap + "-3'";
-      document.getElementById("restoration_hr_overlap_reverse").textContent =
-        "5'-" + rev_complement(oligos.overlap) + "-3'";
-      document.getElementById("restoration_hr_overlap_length").textContent =
-        donor.overlap_length + " nt";
-      document.getElementById("restoration_hr_product_length").textContent =
-        donor.hr_product_length + " bp";
+        donor.total_length + " bp";
+      show_pcr_pair("restoration_pcr", pair);
+      document.getElementById("restoration_pcr_size").textContent =
+        donor.total_length + " bp";
+
+      var validation = option.validation;
+      if (!validation) {
+        document.getElementById("restoration_validation_status").textContent =
+          "No outer validation primer pair was found.";
+        return;
+      }
+      document.getElementById("restoration_validation_content").style.display = "";
+      show_pcr_pair("restoration_primer", validation);
+      document.getElementById("restoration_product_size").textContent =
+        validation.wt_product_size + " bp";
+      document.getElementById("restoration_disrupted_size").textContent =
+        validation.disrupted_product_size + " bp";
     }
 
     function set_designs_visible(visible) {
@@ -728,6 +771,7 @@
       }
 
       report.style.display = vector ? "" : "none";
+      document.getElementById("order_report").style.display = vector ? "" : "none";
       update_report();
     }
 
@@ -912,7 +956,7 @@
 
       set_designs_visible(true);
       update_donor(index, cassette, option);
-      update_restoration(index, cassette);
+      update_restoration(index, cassette, option);
       show_insertion_primers(option.primers, option);
       update_report();
     }
@@ -1025,16 +1069,6 @@
         diagnostic.style.display = "none";
       }
 
-      document.getElementById("restoration_primer_forward").textContent =
-        "5'-" + pair.forward + "-3'";
-      document.getElementById("restoration_primer_forward_tm").textContent =
-        Math.round(pair.forward_tm) + " °C";
-      document.getElementById("restoration_primer_reverse").textContent =
-        "5'-" + pair.reverse + "-3'";
-      document.getElementById("restoration_primer_reverse_tm").textContent =
-        Math.round(pair.reverse_tm) + " °C";
-      document.getElementById("restoration_product_size").textContent =
-        pair.wt_product_size + " bp";
     }
 
     function clear_insertion_primers(message) {
@@ -1052,10 +1086,7 @@
         "right_junction_wt_size", "right_junction_product_size",
         "diagnostic_enzyme", "diagnostic_site",
         "diagnostic_product_size", "diagnostic_fragments",
-        "diagnostic_wt_result",
-        "restoration_primer_forward", "restoration_primer_forward_tm",
-        "restoration_primer_reverse", "restoration_primer_reverse_tm",
-        "restoration_product_size"
+        "diagnostic_wt_result"
       ];
       for (var index = 0; index < fields.length; index++) {
         document.getElementById(fields[index]).textContent = "";
@@ -1190,8 +1221,88 @@
       report_field(lines, "Status", "cut_annotation_error");
     }
 
+    function order_report() {
+      var vector = selected_vector();
+      if (!vector) {
+        return "";
+      }
+      var lines = ["CRISPR4P-Revive Order Summary", "DNA oligos, 5'-3'."];
+      report_field(lines, "Name", "query_name");
+      report_field(lines, "Chromosome", "query_chromosome");
+      report_field(lines, "Cut", "selected_cut");
+      lines.push("Vector: " + vector);
+
+      function group(heading, fields) {
+        var entries = [];
+        for (var index = 0; index < fields.length; index++) {
+          var label = fields[index][0];
+          var match = report_value(fields[index][1]).match(/^5'-([ACGTacgt]+)-3'/);
+          if (!match) {
+            continue;
+          }
+          var sequence = match[1];
+          entries.push(label + " (" + sequence.length + " nt): " + sequence);
+        }
+        if (entries.length) {
+          report_heading(lines, heading.toUpperCase());
+          lines.push.apply(lines, entries);
+        }
+      }
+
+      if (vector === "pMZ379") {
+        group("sgRNA cloning — traditional (alternative)", [
+          ["sgFw", "primer_forward"], ["sgRv", "primer_reverse"]
+        ]);
+        group("sgRNA cloning — ligation-free (alternative)", [
+          ["sgFw", "overlapping_primer_forward"],
+          ["sgRv", "overlapping_primer_reverse"]
+        ]);
+        group("Deletion HR-template primers", [
+          ["HRFw", "deletion_hrfw"], ["HRRv", "deletion_hrrv"]
+        ]);
+        group("Deletion-checking primers", [
+          ["CkFw", "deletion_primer_forward"],
+          ["CkRv", "deletion_primer_reverse"]
+        ]);
+      } else if (vector === "pLSB") {
+        group("SpEDIT sgRNA cloning oligos", [
+          ["Forward", "spedit_forward"], ["Reverse", "spedit_reverse"]
+        ]);
+        if (designs_visible) {
+          group("HR-template construction oligos (insertion)", [
+            ["HRfw", "donor_hrfw"], ["HRrv", "donor_hrrv"]
+          ]);
+          group("Insertion-checking primers — edit-spanning PCR", [
+            ["CkFw", "insertion_primer_forward"],
+            ["CkRv", "insertion_primer_reverse"]
+          ]);
+          group("Optional left-junction PCR", [
+            ["CkFw", "left_junction_forward"],
+            ["Cassette Rv", "left_junction_reverse"]
+          ]);
+          group("Optional right-junction PCR", [
+            ["Cassette Fw", "right_junction_forward"],
+            ["CkRv", "right_junction_reverse"]
+          ]);
+          group("Rescue guide — SpEDIT cloning oligos", [
+            ["Forward", "restoration_forward_oligo"],
+            ["Reverse", "restoration_reverse_oligo"]
+          ]);
+          group("Restoration donor amplification (WT colony PCR)", [
+            ["Forward", "restoration_pcr_forward"],
+            ["Reverse", "restoration_pcr_reverse"]
+          ]);
+          group("Restoration PCR validation — outer primers", [
+            ["Forward", "restoration_primer_forward"],
+            ["Reverse", "restoration_primer_reverse"]
+          ]);
+        }
+      }
+      return lines.join("\n").trim() + "\n";
+    }
+
     function build_report() {
-      var lines = ["CRISPR4P-Revive Design"];
+      var lines = ["CRISPR4P-Revive Full Report"];
       var vector = selected_vector();
 
       report_heading(lines, "QUERY");
@@ -1228,9 +1339,8 @@
           "spedit_oligos"
         );
 
-        var cassette_format = document.getElementById("cassette_format_menu");
-        if (cassette_format && cassette_format.value) {
-          report_heading(lines, "STOP-CASSETTE DISRUPTION DESIGN");
+        if (designs_visible) {
+          report_heading(lines, "DISRUPTION DESIGN");
           report_menu(lines, "Stop cassette", "stop_cassette_menu");
           report_menu(lines, "Cassette format", "cassette_format_menu");
           report_section(lines, null, "stop_cassette_design");
@@ -1246,32 +1356,37 @@
     }
 
     function update_report() {
+      document.getElementById("order_text").value = order_report();
       document.getElementById("report_text").value = build_report();
+      document.getElementById("copy_order_status").textContent = "";
       document.getElementById("copy_report_status").textContent = "";
     }
 
-    function select_report() {
-      var report = document.getElementById("report_text");
+    function select_report(id) {
+      var report = document.getElementById(id || "report_text");
       report.focus();
       report.select();
       report.setSelectionRange(0, report.value.length);
     }
 
-    function copy_report() {
+    function copy_report(kind) {
       update_report();
-      var report = document.getElementById("report_text");
-      var status = document.getElementById("copy_report_status");
+      var id = kind === "order" ? "order_text" : "report_text";
+      var report = document.getElementById(id);
+      var status = document.getElementById(
+        kind === "order" ? "copy_order_status" : "copy_report_status"
+      );
       if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(report.value).then(function() {
           status.textContent = "Copied.";
         }).catch(function() {
-          select_report();
+          select_report(id);
           status.textContent = "Report selected; press Ctrl+C to copy.";
         });
         return;
       }
 
-      select_report();
+      select_report(id);
       try {
         status.textContent = document.execCommand("copy")
           ? "Copied."
@@ -1312,9 +1427,8 @@
     var cassette_catalog = cassette_data.catalog;
     var cassette_choices = cassette_data.choices;
     var donor_arms = %(donor_json)s;
-    var restoration_rows = %(restoration_json)s;
     var active_formats = [];
-    var selected_format_id = "";
+    var selected_format_id = "none";
     var format_cache = {};
     var format_requests = {};
     var designs_visible = false;

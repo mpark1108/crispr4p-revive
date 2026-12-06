@@ -65,7 +65,7 @@ class WebAnnotationDataTests(unittest.TestCase):
         primary = genes["plus"]
         self.assertEqual("Primary target", primary["role"])
         self.assertTrue(primary["is_primary"])
-        self.assertEqual("viable (non-essential)", primary["viability"])
+        self.assertEqual("Non-essential", primary["viability"])
         self.assertEqual("coding sequence (CDS)", primary["contexts"][0]["region"])
         self.assertEqual(
             {"base": 81, "total": 200, "percent": 40.5},
@@ -75,8 +75,7 @@ class WebAnnotationDataTests(unittest.TestCase):
         overlap = genes["antisense"]
         self.assertEqual("Additional overlap", overlap["role"])
         self.assertFalse(overlap["is_protein_coding"])
-        self.assertNotIn("warning", overlap)
-        self.assertEqual("condition-dependent", overlap["viability"])
+        self.assertEqual("Condition-dependent", overlap["viability"])
         self.assertEqual("non-coding exon", overlap["contexts"][0]["region"])
 
         # The view model must remain directly safe to serialize for JavaScript.
@@ -89,7 +88,6 @@ class WebAnnotationDataTests(unittest.TestCase):
         self.assertEqual("Primary target", genes["antisense"]["role"])
         self.assertEqual("Additional overlap", genes["plus"]["role"])
         self.assertTrue(genes["plus"]["is_protein_coding"])
-        self.assertNotIn("warning", genes["plus"])
 
     def test_feature_boundary_is_explicit_in_summary_and_details(self):
         candidate = self.candidate(219, target_name="plus_gene")
@@ -115,7 +113,7 @@ class WebAnnotationDataTests(unittest.TestCase):
             [gene["gene_id"] for gene in candidate["nearest_genes"]],
         )
         self.assertEqual(
-            ["viable (non-essential)", "inviable (essential)"],
+            ["Non-essential", "Essential"],
             [gene["viability"] for gene in candidate["nearest_genes"]],
         )
 

@@ -3,7 +3,6 @@
 import html
 import json
 
-from .annotations import VIABILITY_LABELS
 from .disruption import STOP_CODONS, target_strand
 from .models import DesignResult, OligoAnalysisResult
 from .spedit import has_bsai, make_oligos
@@ -16,6 +15,14 @@ WEB_REGION_LABELS = {
     "intron": "intron",
     "exon": "non-coding exon",
     "gene": "gene (no child feature at cut)",
+}
+
+ESSENTIALITY_LABELS = {
+    "viable": "Non-essential",
+    "inviable": "Essential",
+    "condition-dependent": "Condition-dependent",
+    "unknown": "Unknown",
+    None: "Not available",
 }
 
 
@@ -138,7 +145,7 @@ def _gene(gene, contexts, role, is_primary):
         ),
         "is_protein_coding": gene.is_protein_coding,
         "viability_status": gene.viability,
-        "viability": VIABILITY_LABELS[gene.viability],
+        "viability": ESSENTIALITY_LABELS[gene.viability],
         "role": role,
         "is_primary": is_primary,
         "contexts": [_context(context) for context in contexts],
@@ -162,7 +169,7 @@ def _nearby_gene(direction, nearby_gene):
             else "not specified"
         ),
         "viability_status": gene.viability,
-        "viability": VIABILITY_LABELS[gene.viability],
+        "viability": ESSENTIALITY_LABELS[gene.viability],
         "start": gene.start,
         "end": gene.end,
         "distance": nearby_gene.distance,

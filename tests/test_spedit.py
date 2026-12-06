@@ -109,27 +109,14 @@ def web_row(guide):
 
 
 class TestSpeditWebRows(unittest.TestCase):
-    def test_preserves_candidate_order(self) -> None:
-        first = "ACATTGGCTTACGACGGTCG"
-        second = "TTGATAGCAACAGTGGCGAC"
-
-        rows = spedit_rows([web_row(first), web_row(second)])
-
-        self.assertEqual([first, second], [row["guide"] for row in rows])
-
-    def test_generates_oligos_for_selected_candidate(self) -> None:
-        guide = "TTGATAGCAACAGTGGCGAC"
-        row = spedit_rows([web_row(guide)])[0]
-        expected_forward, expected_reverse = make_oligos(guide)
-
-        self.assertEqual(expected_forward, row["forward"])
-        self.assertEqual(expected_reverse, row["reverse"])
-
-    def test_internal_bsai_warning_stays_aligned(self) -> None:
-        safe = "TTGATAGCAACAGTGGCGAC"
+    def test_candidate_alignment(self) -> None:
+        safe, forward, reverse = PUBLISHED_SPEDIT_OLIGOS["ade6"]
         unsafe = "TTTTGAATGGTCTCAGTTGT"
         rows = spedit_rows([web_row(safe), web_row(unsafe)])
 
+        self.assertEqual([safe, unsafe], [row["guide"] for row in rows])
+        self.assertEqual(forward, rows[0]["forward"])
+        self.assertEqual(reverse, rows[0]["reverse"])
         self.assertFalse(rows[0]["has_internal_bsai"])
         self.assertTrue(rows[1]["has_internal_bsai"])
 

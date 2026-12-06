@@ -5,7 +5,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from crispr4p.crispr4p import PrimerDesign
+from crispr4p.crispr4p import PRECOMPUTED_VERSION, PrimerDesign
 from crispr4p.genome import GenomePamIndex
 from crispr4p.service import Crispr4pService
 from crispr4p.web_views import (
@@ -21,8 +21,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 class TestServiceIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        cache = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cache.cleanup)
         service = Crispr4pService.from_project_data(
-            precomputed_folder="precomputed",
+            precomputed_folder=cache.name,
         )
         cls.service = service
         cls.result = service.analyze_oligo(GUIDE, n_mismatch=0)
@@ -93,7 +95,6 @@ class TestServiceIntegration(unittest.TestCase):
             self.design_result.guide_table[0][2:],
         )
 
-    def test_real_ade6_design_exposes_typed_guide_candidates(self) -> None:
         self.assertEqual(144, len(self.design_result.guides))
         guide = self.design_result.guides[0]
 
@@ -227,16 +228,15 @@ class TestServiceIntegration(unittest.TestCase):
             PROJECT_ROOT / "template" / "container_table.html"
         ).read_text(encoding="utf-8")
         page = render_design(result, annotations, template)
-        start = page.index("<h5>Deletion-checking primers</h5>")
-        end = page.index("<h3", start)
-        primer_section = page[start:end]
-
         self.assertEqual(128, len(result.guides))
         self.assertEqual([], result.checking_primers)
-        self.assertIn("-", primer_section)
-        self.assertIn("- &deg;C", primer_section)
-        self.assertNotIn("5'---3'", primer_section)
-        self.assertNotIn("0 &deg;C", primer_section)
+        self.assertIn(result.guides[0].seed, page)
+        unavailable = render_design(
+            result, annotations,
+            "%(primer_left)s %(primer_right)s %(left_tm)s %(right_tm)s "
+            "%(deleted_dna_size)s %(negative_result_size)s",
+        )
+        self.assertNotRegex(unavailable, r"[0-9]|[ACGT]{18,}")
 
     def test_terminal_gene_keeps_guides_without_invalid_deletion_output(self):
         with tempfile.TemporaryDirectory() as cache:
@@ -252,15 +252,14 @@ class TestServiceIntegration(unittest.TestCase):
             PROJECT_ROOT / "template" / "container_table.html"
         ).read_text(encoding="utf-8")
         page = render_design(result, annotations, template)
-        start = page.index("<h5>Deletion HR-template primers</h5>")
-        end = page.index("<h3", start)
-        deletion_section = page[start:end]
-
         self.assertTrue(result.guides)
         self.assertEqual(("", "", ""), result.hr_dna)
         self.assertEqual([], result.checking_primers)
-        self.assertNotIn("5'---3'", deletion_section)
-        self.assertIn("-", deletion_section)
+        self.assertIn(result.guides[0].seed, page)
+        unavailable = render_design(
+            result, annotations, "%(hrfw)s %(hrrv)s %(deleted_dna)s",
+        )
+        self.assertNotRegex(unavailable, r"[0-9]|[ACGT]{18,}")
 
     def test_real_ade6_guide_annotation_uses_shared_packaged_index(self) -> None:
         first_guide = self.design_result.guides[0]
@@ -308,7 +307,7 @@ class TestServiceIntegration(unittest.TestCase):
             gene["gene_id"]: gene for gene in candidates[0]["genes"]
         }
         self.assertEqual("Primary target", first_genes["SPCC1322.13"]["role"])
-        self.assertEqual("unknown", first_genes["SPCC1322.13"]["viability"])
+        self.assertEqual("unknown", first_genes["SPCC1322.13"]["viability_status"])
         self.assertEqual(
             "Additional overlap",
             first_genes["SPNCRNA.7311"]["role"],
@@ -328,15 +327,13 @@ class TestServiceIntegration(unittest.TestCase):
         self.assertEqual(by_id.hr_dna, by_name.hr_dna)
         self.assertEqual(by_id.checking_primers, by_name.checking_primers)
 
-        html = render_design(
-            by_name,
+        rows = annotation_rows(
+            by_name.guides,
             self.service.annotate_guides(by_name.guides),
-            (PROJECT_ROOT / "template" / "container_table.html").read_text(
-                encoding="utf-8"
-            ),
+            by_name.name,
         )
-        self.assertIn('"gene_id":"SPBPB2B2.01"', html)
-        self.assertIn('"role":"Primary target"', html)
+        primary = [gene for gene in rows[0]["genes"] if gene["is_primary"]]
+        self.assertEqual(["SPBPB2B2.01"], [gene["gene_id"] for gene in primary])
 
     def test_real_orb2_synonym_resolves_shk1_design(self) -> None:
         by_synonym = self.service.design_gene("orb2")
@@ -401,14 +398,14 @@ class TestServiceIntegration(unittest.TestCase):
         self.assertTrue(all(not group for group in choices))
         self.assertTrue(all(not group for group in donors))
 
-    def test_version_4_cache_round_trip_excludes_shared_index(self) -> None:
+    def test_cache_round_trip_excludes_shared_index(self) -> None:
         with tempfile.TemporaryDirectory() as cache_directory:
             cold_service = Crispr4pService.from_project_data(
                 precomputed_folder=cache_directory,
             )
             cold_result = cold_service.design_gene("ade6")
             cache_path = (
-                Path(cache_directory) / "SPCC1322.13_v4_n0.pickle"
+                Path(cache_directory) / f"SPCC1322.13_v{PRECOMPUTED_VERSION}_n0.pickle"
             )
 
             with cache_path.open("rb") as cache_file:

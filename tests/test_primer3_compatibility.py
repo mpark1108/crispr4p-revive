@@ -2,7 +2,6 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import crispr4p.crispr4p as legacy_core
 import crispr4p.primers as primers
 
 
@@ -37,9 +36,6 @@ class TestPrimer3Compatibility(unittest.TestCase):
 
         self.assertIs(expected, actual)
         legacy.assert_called_once_with(sequence_args, global_args)
-
-    def test_legacy_module_keeps_design_primers_import(self) -> None:
-        self.assertIs(primers.design_primers, legacy_core._design_primers)
 
 
 if __name__ == "__main__":

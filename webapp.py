@@ -229,6 +229,7 @@ class WebHandler:
         for option in options:
             item = option.cassette_format
             digest = option.digest
+            donor = option.restoration
             product_url, protocol_url = NEB_LINKS.get(
                 item.enzyme,
                 (None, None),
@@ -245,6 +246,17 @@ class WebHandler:
                 "coding_sequence": option.coding_sequence,
                 "insert": option.insert,
                 "primers": primer_payload(option.spanning, option.checks),
+                "restoration": (
+                    {
+                        "left_arm": donor.left_arm,
+                        "right_arm": donor.right_arm,
+                        "sequence": donor.sequence,
+                        "reverse": donor.reverse,
+                        "total_length": donor.total_length,
+                    }
+                    if donor is not None else None
+                ),
+                "validation": primer_payload(option.validation),
                 "digest": (
                     {
                         "wt_site_count": len(digest.wt_sites),
@@ -354,13 +366,6 @@ class WebHandler:
             DONOR_ARM_LENGTH,
             result.name,
         )
-        restoration_donors = service.restoration_donors(
-            result.guides,
-            guide_annotations,
-            DONOR_ARM_LENGTH,
-            result.name,
-        )
-
         with open(os.path.join(PROJECT_DIR, 'template/container_table.html'), 'r', encoding='utf-8') as fh:
             template_file = fh.read()
 
@@ -370,7 +375,6 @@ class WebHandler:
             template_file,
             cassette_choices=cassette_choices,
             disruption_donors=disruption_donors,
-            restoration_donors=restoration_donors,
         )
 
 

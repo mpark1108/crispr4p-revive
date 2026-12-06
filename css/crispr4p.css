@@ -508,7 +508,7 @@ border-width: 1px;
    margin-top: 6px;
 }
 
-#copy_report_status {
+#copy_report_status, #copy_order_status {
    margin-left: 8px;
 }
 
@@ -523,7 +523,7 @@ footer {
 
 footer p {
 	margin: 2px;
-	font-size: 85%;
+	font-size: 100%;
 }
 
 footer .spedit_reference {

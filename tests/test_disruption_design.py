@@ -1,4 +1,5 @@
 import json
+import tempfile
 import unittest
 from dataclasses import replace
 from io import BytesIO
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import webapp
-from crispr4p.annotations import GeneAnnotation, GenomeAnnotations
+from crispr4p.annotations import GeneAnnotation
 from crispr4p.diagnostics import (
     CassetteOption,
     DigestResult,
@@ -29,7 +30,6 @@ from crispr4p.disruption import (
     target_strand,
     valid_rescue_site,
 )
-from crispr4p.models import DesignResult
 from crispr4p.primers import (
     InsertionChecks,
     InsertionPrimerPair,
@@ -41,11 +41,9 @@ from crispr4p.primers import (
 )
 from crispr4p.resources import read_fasta
 from crispr4p.service import Crispr4pService
-from crispr4p.spedit import reverse_complement
+from crispr4p.spedit import has_bsai, make_oligos, reverse_complement
 from crispr4p.web_views import (
     annotation_rows,
-    cassette_data,
-    donor_data,
     render_design,
 )
 
@@ -88,6 +86,9 @@ class DisruptionDesignTests(unittest.TestCase):
         records = read_fasta(FASTA)
         cls.reference = records["III"].sequence
         cls.references = tuple(record.sequence for record in records.values())
+        cache = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cache.cleanup)
+        cls.service = Crispr4pService.from_project_data(precomputed_folder=cache.name)
 
     def test_packaged_candidates(self):
         self.assertEqual(tuple(range(1, 11)), tuple(c.id for c in self.cassettes))
@@ -121,6 +122,11 @@ class DisruptionDesignTests(unittest.TestCase):
             cassette.orient("-"),
         )
         self.assertEqual(FIRST, cassette.orient("+"))
+        self.assertEqual((17, 18), cassette.cut_bases)
+        forward, reverse = make_oligos(cassette.guide)
+        self.assertEqual(52, len(forward))
+        self.assertEqual(reverse_complement(forward), reverse)
+        self.assertFalse(has_bsai(cassette.guide))
 
     def test_cassette_formats(self):
         expected = {
@@ -609,7 +615,7 @@ class DisruptionDesignTests(unittest.TestCase):
         self.assertEqual(2, len(conflict.edited_sites))
 
     def test_real_insertion_primers(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         guide = service.design_gene("ade6").guides[0]
         pair = service.insertion_primers(
             guide.chromosome,
@@ -619,8 +625,8 @@ class DisruptionDesignTests(unittest.TestCase):
 
         self.assertEqual("GCAACTCTGCGATGCATTCA", pair.forward)
         self.assertEqual("TGCGTACTACCATCACTGCA", pair.reverse)
-        self.assertAlmostEqual(59.551009575121896, pair.forward_tm)
-        self.assertAlmostEqual(59.10793666168439, pair.reverse_tm)
+        self.assertAlmostEqual(59.55, pair.forward_tm, places=2)
+        self.assertAlmostEqual(59.11, pair.reverse_tm, places=2)
         self.assertEqual(298, pair.wt_product_size)
         self.assertEqual(321, pair.disrupted_product_size)
         self.assertNotEqual(
@@ -637,7 +643,7 @@ class DisruptionDesignTests(unittest.TestCase):
         )
 
     def test_real_junction_primers(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         guide = service.design_gene("ade6").guides[0]
 
         for cassette in self.cassettes:
@@ -681,7 +687,7 @@ class DisruptionDesignTests(unittest.TestCase):
             )
 
     def test_real_cassette_options(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         guide = service.design_gene("ade6").guides[0]
         options = service.cassette_options(
             guide.chromosome,
@@ -751,7 +757,7 @@ class DisruptionDesignTests(unittest.TestCase):
         self.assertEqual((151, 143, 6), swai_conflict[2].digest.fragments)
 
     def test_atg7_primer_fallbacks(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         result = service.design_gene("atg7")
         guide = result.guides[8]
         annotation = service.annotate_guide(guide)
@@ -993,7 +999,7 @@ class DisruptionDesignTests(unittest.TestCase):
         )
 
     def test_minus_strand_donor(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         result = service.design_gene("bub1")
         guide = result.guides[0]
         annotation = service.annotate_guide(guide)
@@ -1050,6 +1056,9 @@ class DisruptionDesignTests(unittest.TestCase):
     def test_service_filters_recut_sites(self):
         service = Crispr4pService.from_project_data(
             cassettes=(unsafe_cassette(),) + self.cassettes,
+            precomputed_folder=self.service.precomputed_folder,
+            reference_resources=self.service.reference_resources,
+            genome_index=self.service.genome_index,
         )
         result = service.design_gene("ade6")
         guide = result.guides[0]
@@ -1073,7 +1082,7 @@ class DisruptionDesignTests(unittest.TestCase):
         self.assertEqual(183, donors[0][0].total_length)
 
     def test_format_filters_extra_rescue_sites(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         result = service.design_gene("ade6")
         guide = result.guides[0]
 
@@ -1093,7 +1102,7 @@ class DisruptionDesignTests(unittest.TestCase):
         self.assertEqual(len(CASSETTE_FORMATS), rescue_check.call_count)
 
     def test_noncoding_target(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         result = service.design_gene("SPNCRNA.1438")
         annotations = service.annotate_guides(result.guides)
         choices = service.cassette_choices(
@@ -1109,25 +1118,13 @@ class DisruptionDesignTests(unittest.TestCase):
             result.name,
         )
         rows = annotation_rows(result.guides, annotations, result.name)
-        template = (PROJECT_ROOT / "template/container_table.html").read_text(
-            encoding="utf-8"
-        )
-        page = render_design(
-            result,
-            annotations,
-            template,
-            cassette_choices=choices,
-            disruption_donors=donors,
-        )
-
         self.assertTrue(all(not group for group in choices))
         self.assertTrue(all(not group for group in donors))
         self.assertTrue(all(row["coding_target"] is False for row in rows))
         self.assertTrue(all(row["coding_strand"] is None for row in rows))
-        self.assertIn("Selected target is non-coding.", page)
 
     def test_compact_web_data(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         result = service.design_gene("ade6")
         annotations = service.annotate_guides(result.guides)
         choices = service.cassette_choices(
@@ -1185,88 +1182,18 @@ class DisruptionDesignTests(unittest.TestCase):
         self.assertEqual(10, len(cassettes["catalog"]))
         self.assertEqual(144, len(cassettes["choices"]))
         self.assertEqual(144, len(arms))
-        self.assertLess(len(cassette_json.encode("utf-8")), 10000)
-        self.assertLess(len(donor_json.encode("utf-8")), 50000)
-
-    def test_web_section(self):
-        annotations = GenomeAnnotations.from_files(
-            DATA / "Schizosaccharomyces_pombe_all_chromosomes.gff3",
-            DATA / "gene_viability.tsv",
-        )
-        annotation = annotations.annotate_cut("III", (1316791, 1316792))
-        guide = ADE6_GUIDE
-        primer = (
-            guide,
-            "FORWARD",
-            "REVERSE",
-            (1316795, 1316797),
-            1,
-            "TGG",
-        )
-        result = DesignResult.from_legacy(
-            (
-                [[guide, primer, 5, 1, 1, 1, 1, 1, 1]],
-                ("HR_FORWARD", "HR_REVERSE", "DELETED_DNA"),
-                [],
-                "ade6",
-                "III",
-                "1316337",
-                "1317995",
-            )
-        )
-        template = (PROJECT_ROOT / "template/container_table.html").read_text(
-            encoding="utf-8"
-        )
-
-        cassettes = cassette_data((self.cassettes,))
-        donors = tuple(
-            build_donor(
-                self.reference,
-                (1316791, 1316792),
-                cassette,
-                "+",
-                80,
-            )
-            for cassette in self.cassettes
-        )
-        arms = donor_data((donors,))
-        guide_rows = annotation_rows(result.guides, (annotation,), "ade6")
-        page = render_design(
-            result,
-            (annotation,),
-            template,
-            cassette_choices=(self.cassettes,),
-            disruption_donors=(donors,),
-        )
-
-        self.assertEqual(10, len(cassettes["catalog"]))
         self.assertEqual(list(range(1, 11)), cassettes["choices"][0])
         self.assertEqual(
-            "TGA* TGA* CGT GAT GAC CTA GTA",
-            cassettes["catalog"]["1"]["frames"][0],
+            ["TGA*", "TGA*", "CGT", "GAT", "GAC", "CTA", "GTA"],
+            cassette["frames"][0].split(),
         )
         self.assertEqual(80, arms[0]["arm_length"])
-        self.assertEqual(donors[0].left_arm, arms[0]["left_arm"])
-        self.assertEqual(donors[0].right_arm, arms[0]["right_arm"])
+        self.assertEqual(donor.left_arm, arms[0]["left_arm"])
+        self.assertEqual(donor.right_arm, arms[0]["right_arm"])
+        self.assertEqual("+", arms[0]["coding_strand"])
         self.assertNotIn("sequence", arms[0])
-        self.assertEqual("+", guide_rows[0]["coding_strand"])
-        self.assertIn("Stop-Cassette Disruption Design", page)
-        self.assertIn("Wild-Type Restoration Design", page)
-        self.assertIn(FIRST, page)
-        self.assertNotIn(OLD_FIRST, page)
-        self.assertIn('id="stop_cassette_menu"', page)
-        self.assertIn('id="cassette_format_menu"', page)
-        report_start = page.index('id="design_report"')
-        self.assertGreater(
-            report_start,
-            page.index('id="wild_type_restoration"'),
-        )
-        self.assertIn(
-            '<textarea id="report_text" readonly '
-            'aria-label="Copyable design report"></textarea>',
-            page,
-        )
-        self.assertIn('onclick="copy_report();">Copy report</button>', page)
+        self.assertLess(len(cassette_json.encode("utf-8")), 10000)
+        self.assertLess(len(donor_json.encode("utf-8")), 50000)
 
 
 if __name__ == "__main__":

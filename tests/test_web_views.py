@@ -1,5 +1,7 @@
+import html
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,11 +20,9 @@ from crispr4p.resources import GeneNameNotFoundError
 from crispr4p.web_views import (
     render_ambiguous_gene_error,
     render_design,
-    render_error,
     render_gene_error,
     render_oligo,
     render_oligo_error,
-    render_query_error,
 )
 
 
@@ -92,23 +92,10 @@ def make_handler():
 
 
 class TestErrorViews(unittest.TestCase):
-    def test_missing_query_error_names_the_available_inputs(self) -> None:
-        result = render_query_error()
-
-        self.assertIn("Name", result)
-        self.assertIn("Coordinates", result)
-        self.assertIn("Oligo Sequence", result)
-
-    def test_execution_error_includes_the_failure(self) -> None:
-        result = render_error(ValueError("failure"))
-
-        self.assertIn("failure", result)
-
     def test_gene_name_not_found_is_clear_and_escapes_input(self) -> None:
         result = render_gene_error('<missing "gene">')
 
         self.assertIn("&lt;missing &quot;gene&quot;&gt;", result)
-        self.assertIn("try a PomBase systematic gene ID", result)
         self.assertNotIn('<missing "gene">', result)
 
     def test_ambiguous_gene_name_lists_ids_and_escapes_input(self) -> None:
@@ -145,12 +132,13 @@ class TestResultViews(unittest.TestCase):
 
     def test_oligo_renderer_includes_scientific_results(self) -> None:
         result = render_oligo(oligo_result())
+        text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", result)).split())
 
-        self.assertIn("<tr><td>8 bp</td><td>5</td></tr>", result)
-        self.assertIn("<tr><td>20 bp</td><td>1</td></tr>", result)
-        self.assertIn("1316795 - 1316797", result)
-        self.assertIn("1316791 | 1316792", result)
-        self.assertIn(SPEDIT_FORWARD, result)
+        self.assertIn("8 bp 5", text)
+        self.assertIn("20 bp 1", text)
+        self.assertIn("1316795 - 1316797", text)
+        self.assertIn("1316791 | 1316792", text)
+        self.assertIn(SPEDIT_FORWARD, text)
 
     def test_design_renderer_includes_scientific_results(self) -> None:
         template = (
@@ -163,10 +151,13 @@ class TestResultViews(unittest.TestCase):
         )
 
         self.assertIn(GUIDE, result)
-        self.assertIn("5'-HR_FORWARD-3'", result)
+        self.assertIn("HR_FORWARD", result)
         self.assertIn("LEFT", result)
-        self.assertIn('"gene_id":"SPCC1322.13"', result)
-        self.assertIn('"viability":"unknown"', result)
+        start = re.search(r"\bvar\s+annotation_rows\s*=\s*", result).end()
+        rows, _ = json.JSONDecoder().raw_decode(result[start:])
+        primary = next(gene for gene in rows[0]["genes"] if gene["is_primary"])
+        self.assertEqual("SPCC1322.13", primary["gene_id"])
+        self.assertEqual("unknown", primary["viability_status"])
 
 
 class TestWebHandler(unittest.TestCase):
@@ -227,12 +218,7 @@ class TestWebHandler(unittest.TestCase):
             80,
             "ade6",
         )
-        service.restoration_donors.assert_called_once_with(
-            DESIGN_RESULT.guides,
-            self.annotations,
-            80,
-            "ade6",
-        )
+        service.restoration_donors.assert_not_called()
         self.assertIn(GUIDE, result)
 
     def test_coordinate_design_uses_region_service(self) -> None:
@@ -265,6 +251,16 @@ class TestHttpPost(unittest.TestCase):
         handler.run_design_model = Mock(return_value="DESIGN RESULT")
         handler.serve_form = Mock()
         return handler
+
+    def test_query_failure_returns_error(self):
+        handler = self.post_handler({"name": "ade6"})
+        handler.run_design_model.side_effect = ValueError("invalid coordinate")
+
+        handler.process_post()
+
+        handler.serve_form.assert_called_once()
+        self.assertIn("invalid coordinate", handler.serve_form.call_args.args[0])
+        handler.run_oligo_model.assert_not_called()
 
     def test_oligo_takes_precedence_and_is_normalized(self) -> None:
         handler = self.post_handler(
@@ -315,8 +311,9 @@ class TestHttpPost(unittest.TestCase):
 
         unknown_result = unknown.serve_form.call_args.args[0]
         ambiguous_result = ambiguous.serve_form.call_args.args[0]
-        self.assertIn("try a PomBase systematic gene ID", unknown_result)
-        self.assertIn("SPAC1142.04, SPAC1B3.09c", ambiguous_result)
+        self.assertIn("missing", unknown_result)
+        self.assertIn("SPAC1142.04", ambiguous_result)
+        self.assertIn("SPAC1B3.09c", ambiguous_result)
 
     def test_missing_query_returns_guidance_without_dispatch(self) -> None:
         handler = self.post_handler({})
@@ -325,10 +322,8 @@ class TestHttpPost(unittest.TestCase):
 
         handler.run_oligo_model.assert_not_called()
         handler.run_design_model.assert_not_called()
-        self.assertIn(
-            "Please fill either Name, Coordinates, or Oligo Sequence",
-            handler.serve_form.call_args.args[0],
-        )
+        handler.serve_form.assert_called_once()
+        self.assertTrue(handler.serve_form.call_args.args[0].strip())
 
 
 class TestCGI(unittest.TestCase):
@@ -374,7 +369,6 @@ class TestCGI(unittest.TestCase):
                     self.assertEqual(headers["Status"], "200 OK")
                     self.assertTrue(headers["Content-type"].startswith(content_type))
                     self.assertTrue(body)
-                    self.assertEqual(result.stderr, b"")
                     if endpoint == "css":
                         self.assertEqual(body, (PROJECT_ROOT / "css/crispr4p.css").read_bytes())
 

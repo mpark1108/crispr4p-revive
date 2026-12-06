@@ -1,12 +1,23 @@
+import json
+import tempfile
 import unittest
+from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import Mock, patch
 
+import webapp
 from crispr4p.disruption import load_cassettes
+from crispr4p.primers import (
+    InsertionPrimerPair,
+    PrimerNotFoundError,
+    insertion_primers,
+    outer_primers,
+)
 from crispr4p.resources import read_fasta
-from crispr4p.restoration import build_donor
+from crispr4p.restoration import build_donor, pcr_donor
 from crispr4p.service import Crispr4pService
-from crispr4p.spedit import has_bsai, make_oligos, reverse_complement
-from crispr4p.web_views import cassette_data, render_design, restoration_data
+from crispr4p.spedit import reverse_complement
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,17 +30,9 @@ class RestorationDesignTests(unittest.TestCase):
     def setUpClass(cls):
         cls.reference = read_fasta(FASTA)["III"].sequence
         cls.cassettes = load_cassettes(DATA / "stop_cassettes.json")
-
-    def test_rescue_guide(self):
-        cassette = self.cassettes[0]
-        forward, reverse = make_oligos(cassette.guide)
-
-        self.assertEqual("TGATGACGTGATGACCTAGT", cassette.guide)
-        self.assertEqual("AGG", cassette.pam)
-        self.assertEqual((17, 18), cassette.cut_bases)
-        self.assertEqual(52, len(forward))
-        self.assertEqual(reverse_complement(forward), reverse)
-        self.assertFalse(has_bsai(cassette.guide))
+        cache = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cache.cleanup)
+        cls.service = Crispr4pService.from_project_data(precomputed_folder=cache.name)
 
     def test_restoration_donor(self):
         cut = (1316791, 1316792)
@@ -79,7 +82,7 @@ class RestorationDesignTests(unittest.TestCase):
             build_donor(self.reference, (40, 41), 80)
 
     def test_service_builds_aligned_donors(self):
-        service = Crispr4pService.from_project_data()
+        service = self.service
         result = service.design_gene("ade6")
         annotations = service.annotate_guides(result.guides)
         donors = service.restoration_donors(
@@ -129,58 +132,176 @@ class RestorationDesignTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "counts must match"):
             service.restoration_donors(result.guides, (), 80, result.name)
 
-    def test_web_section(self):
-        service = Crispr4pService.from_project_data()
-        result = service.design_gene("ade6")
-        annotations = service.annotate_guides(result.guides)
-        choices = service.cassette_choices(
-            result.guides,
-            annotations,
-            result.name,
+    def test_pcr_donor_bounds(self):
+        reference = self.reference[1316691:1316991]
+        pair = InsertionPrimerPair(
+            forward=reference[10:30],
+            reverse=reverse_complement(reference[170:190]),
+            forward_tm=60,
+            reverse_tm=60,
+            wt_product_size=180,
+            insert_length=23,
+            forward_start=10,
+            reverse_end=189,
         )
-        disruption = service.disruption_donors(
-            result.guides,
-            annotations,
-            choices,
-            80,
-            result.name,
-        )
-        restoration = service.restoration_donors(
-            result.guides,
-            annotations,
-            80,
-            result.name,
-        )
-        template = (ROOT / "template/container_table.html").read_text(
-            encoding="utf-8"
-        )
-        page = render_design(
-            result,
-            annotations,
-            template,
-            cassette_choices=choices,
-            disruption_donors=disruption,
-            restoration_donors=restoration,
-        )
+        # The 300-bp search window is clipped at the chromosome start.
+        donor = pcr_donor(reference, (100, 101), pair)
+        self.assertEqual((10, 190), (donor.start, donor.end))
+        self.assertEqual(reference[10:100], donor.left_arm)
+        self.assertEqual(reference[100:190], donor.right_arm)
+        self.assertEqual(180, donor.total_length)
+        self.assertEqual(reverse_complement(reference[10:190]), donor.reverse)
 
-        cassette = cassette_data((choices[0],))["catalog"]["1"]
-        donor = restoration_data((restoration[0],))[0]
-        self.assertEqual(52, len(cassette["spedit_forward"]))
-        self.assertEqual(52, len(cassette["spedit_reverse"]))
-        self.assertFalse(cassette["has_internal_bsai"])
-        self.assertEqual(80, donor["arm_length"])
-        self.assertEqual(160, len(donor["left_arm"] + donor["right_arm"]))
-        self.assertEqual(100, donor["hrfw_length"])
-        self.assertEqual(100, donor["hrrv_length"])
-        self.assertEqual(40, donor["overlap_length"])
-        self.assertEqual(160, donor["hr_product_length"])
+        for bad_pair, message in (
+            (replace(pair, forward_start=None), "positions"),
+            (replace(pair, wt_product_size=181), "length"),
+            (replace(pair, forward=reverse_complement(pair.forward)), "sequences"),
+            (replace(pair, forward_start=30), "homology arms"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    pcr_donor(reference, (100, 101), bad_pair)
+        with self.assertRaisesRegex(ValueError, "adjacent"):
+            pcr_donor(reference, (100, 102), pair)
+        with self.assertRaises(PrimerNotFoundError):
+            outer_primers(reference, donor.start, donor.end)
 
-        self.assertIn("Wild-Type Restoration Design", page)
-        self.assertIn('id="restoration_sequence"', page)
-        self.assertIn('id="restoration_hrfw"', page)
-        self.assertIn('id="restoration_product_size"', page)
-        self.assertIn(cassette["spedit_forward"], page)
-        self.assertIn(donor["left_arm"], page)
+    def test_pcr_options(self):
+        service = self.service
+        cases = (
+            ((1316791, 1316792), "ACATTGGCTTACGACGGTCG", "+"),
+            ((1314931, 1314932), "TATCAGATTGCTCGGCCACA", "-"),
+            ((1317806, 1317807), "GTGGCGACAGGGACACCTCG", "+"),
+        )
+        for cut, guide, strand in cases:
+            with self.subTest(guide=guide, strand=strand), patch(
+                "crispr4p.service.design_insertion_primers", wraps=insertion_primers
+            ) as donor_search, patch(
+                "crispr4p.service.outer_primers", wraps=outer_primers
+            ) as check_search:
+                options = service.cassette_options("III", cut, guide, 1, strand)
+                donor_search.assert_called_once()
+                check_search.assert_called_once()
+                for option in options:
+                    donor, pair, check = (
+                        option.restoration, option.spanning, option.validation
+                    )
+                    self.assertIsNotNone(check)
+                    self.assertIs(donor, options[0].restoration)
+                    start = max(0, cut[0] - 300) + pair.forward_start
+                    end = max(0, cut[0] - 300) + pair.reverse_end + 1
+                    self.assertEqual((start, end), (donor.start, donor.end))
+                    self.assertEqual(self.reference[start:end], donor.sequence)
+                    self.assertEqual(self.reference[start:cut[0]], donor.left_arm)
+                    self.assertEqual(self.reference[cut[0]:end], donor.right_arm)
+                    self.assertGreaterEqual(len(donor.left_arm), 80)
+                    self.assertGreaterEqual(len(donor.right_arm), 80)
+                    self.assertEqual(pair.wt_product_size, donor.total_length)
+                    self.assertTrue(donor.sequence.startswith(pair.forward))
+                    self.assertTrue(donor.sequence.endswith(
+                        reverse_complement(pair.reverse)
+                    ))
+
+                    outer_start = max(0, donor.start - 300) + check.forward_start
+                    outer_end = max(0, donor.start - 300) + check.reverse_end + 1
+                    self.assertLessEqual(
+                        outer_start + len(check.forward), donor.start
+                    )
+                    self.assertGreaterEqual(
+                        outer_end - len(check.reverse), donor.end
+                    )
+                    product = self.reference[outer_start:outer_end]
+                    self.assertEqual(check.wt_product_size, len(product))
+                    self.assertTrue(product.startswith(check.forward))
+                    self.assertTrue(product.endswith(
+                        reverse_complement(check.reverse)
+                    ))
+                    self.assertEqual(
+                        len(product) + len(option.insert),
+                        check.disrupted_product_size,
+                    )
+                    for tm in (check.forward_tm, check.reverse_tm):
+                        self.assertTrue(57 <= tm <= 63)
+
+        donor = service.cassette_options(
+            "III", cases[0][0], cases[0][1], 1, "+"
+        )[0].restoration
+        self.assertEqual((298, 170, 128), (
+            donor.total_length, len(donor.left_arm), len(donor.right_arm)
+        ))
+
+    def test_outer_search_limits(self):
+        designer = Mock(return_value={"PRIMER_PAIR_NUM_RETURNED": 0})
+        with self.assertRaises(PrimerNotFoundError):
+            outer_primers(
+                self.reference, 1316621, 1316919, primer_designer=designer
+            )
+        ranges = []
+        for call in designer.call_args_list:
+            sequence, settings = call.args
+            self.assertEqual([[300, 298]], sequence["SEQUENCE_EXCLUDED_REGION"])
+            self.assertEqual(
+                [[0, 300, 598, 300]],
+                sequence["SEQUENCE_PRIMER_PAIR_OK_REGION_LIST"],
+            )
+            ranges.append(settings["PRIMER_PRODUCT_SIZE_RANGE"][0])
+            self.assertEqual(
+                (57, 63), (settings["PRIMER_MIN_TM"], settings["PRIMER_MAX_TM"])
+            )
+        self.assertEqual([[334, 498], [499, 698], [699, 898]], ranges)
+
+    def test_missing_pairs(self):
+        service = self.service
+        args = ("III", (1316791, 1316792), "ACATTGGCTTACGACGGTCG", 1, "+")
+        with patch("crispr4p.service.outer_primers", side_effect=PrimerNotFoundError):
+            options = service.cassette_options(*args)
+        self.assertTrue(options[0].available)
+        for option in options:
+            self.assertIsNotNone(option.restoration)
+            self.assertIsNotNone(option.spanning)
+            self.assertIsNone(option.validation)
+
+        with patch(
+            "crispr4p.service.design_insertion_primers", side_effect=PrimerNotFoundError
+        ), patch("crispr4p.service.outer_primers") as check_search:
+            options = service.cassette_options(*args)
+        check_search.assert_not_called()
+        self.assertTrue(options[0].available)
+        self.assertFalse(any(option.available for option in options[1:]))
+        for option in options:
+            self.assertIsNone(option.restoration)
+            self.assertIsNone(option.validation)
+
+    def test_pcr_payload(self):
+        service = self.service
+        handler = webapp.WebHandler()
+        handler.send_response = Mock()
+        handler.send_header = Mock()
+        handler.end_headers = Mock()
+        handler.wfile = BytesIO()
+        with patch.object(webapp, "create_service", return_value=service):
+            handler.serve_cassette_options({
+                "chromosome": ["III"], "cut_left": ["1316791"],
+                "cut_right": ["1316792"], "guide": ["ACATTGGCTTACGACGGTCG"],
+                "cassette_id": ["1"], "coding_strand": ["+"],
+            })
+        formats = json.loads(handler.wfile.getvalue())["formats"]
+        for item in formats:
+            donor = item["restoration"]
+            pair = item["primers"]
+            check = item["validation"]
+            self.assertEqual(self.reference[1316621:1316919], donor["sequence"])
+            self.assertEqual(
+                donor["left_arm"] + donor["right_arm"], donor["sequence"]
+            )
+            self.assertEqual(reverse_complement(donor["sequence"]), donor["reverse"])
+            self.assertEqual(pair["wt_product_size"], donor["total_length"])
+            self.assertNotEqual(pair["forward"], check["forward"])
+            self.assertGreater(check["wt_product_size"], donor["total_length"])
+            self.assertEqual(
+                check["wt_product_size"] + item["length"],
+                check["disrupted_product_size"],
+            )
 
 
 if __name__ == "__main__":

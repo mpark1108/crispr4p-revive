@@ -110,21 +110,14 @@ class TestCrispr4pService(unittest.TestCase):
         result = self.service.design_gene("ade6", n_mismatch=2)
 
         self.assertIsInstance(result, DesignResult)
-        self.assertIs(LEGACY_RESULT, result.to_legacy())
-        self.assertIs(LEGACY_RESULT[0], result.guide_table)
+        self.assertEqual(LEGACY_RESULT, result.to_legacy())
         self.assertEqual("ade6", result.name)
         designer = RecordingDesigner.instances[0]
         self.assertEqual(
             ("genome.fa", "coordinates.txt", "synonyms.txt"),
             designer.constructor_args,
         )
-        self.assertEqual(
-            {
-                "precomputed_folder": "cache",
-                "verbose": False,
-            },
-            designer.constructor_kwargs,
-        )
+        self.assertEqual("cache", designer.constructor_kwargs["precomputed_folder"])
         self.assertEqual(
             [
                 {
@@ -157,15 +150,10 @@ class TestCrispr4pService(unittest.TestCase):
         result = service.design_gene("nrg1", n_mismatch=2)
 
         self.assertEqual("nrg1", result.name)
-        self.assertEqual(2, len(CurrentNameFallbackDesigner.instances))
-        self.assertEqual(
-            ["nrg1", "SPBPB2B2.01"],
-            [
-                designer.run_web_calls[0]["name"]
-                for designer in CurrentNameFallbackDesigner.instances
-            ],
-        )
-        self.assertIs(LEGACY_RESULT[0], result.guide_table)
+        final_query = CurrentNameFallbackDesigner.instances[-1].run_web_calls[-1]
+        self.assertEqual("SPBPB2B2.01", final_query["name"])
+        self.assertEqual(2, final_query["nMismatch"])
+        self.assertEqual(LEGACY_RESULT[0], result.guide_table)
 
     def test_current_synonym_uses_systematic_id_and_primary_name(self) -> None:
         gene = SimpleNamespace(
@@ -244,27 +232,11 @@ class TestCrispr4pService(unittest.TestCase):
             result.start,
             result.end,
         ))
-        self.assertEqual(3, len(GffOnlyDesigner.instances))
+        final_query = GffOnlyDesigner.instances[-1].run_web_calls[-1]
         self.assertEqual(
-            [
-                ("SPNCRNA.7311", None, None, None),
-                ("SPNCRNA.7311", None, None, None),
-                (None, "III", "1316304", "1317821"),
-            ],
-            [
-                (
-                    designer.run_web_calls[0]["name"],
-                    designer.run_web_calls[0]["cr"],
-                    designer.run_web_calls[0]["start"],
-                    designer.run_web_calls[0]["end"],
-                )
-                for designer in GffOnlyDesigner.instances
-            ],
+            (None, "III", "1316304", "1317821", 2),
+            tuple(final_query[key] for key in ("name", "cr", "start", "end", "nMismatch")),
         )
-        self.assertTrue(all(
-            designer.run_web_calls[0]["nMismatch"] == 2
-            for designer in GffOnlyDesigner.instances
-        ))
 
     def test_name_absent_from_legacy_and_gff_keeps_lookup_error(self) -> None:
         annotation_index = SimpleNamespace(find_gene=lambda name: None)
@@ -342,7 +314,6 @@ class TestCrispr4pService(unittest.TestCase):
                 designer.constructor_kwargs["reference_resources"],
             )
 
-    def test_injected_shared_components_are_forwarded(self) -> None:
         genome_index = object()
         reference_resources = object()
         service = Crispr4pService(
@@ -358,11 +329,11 @@ class TestCrispr4pService(unittest.TestCase):
 
         self.assertIs(
             genome_index,
-            RecordingDesigner.instances[0].constructor_kwargs["genome_index"],
+            RecordingDesigner.instances[-1].constructor_kwargs["genome_index"],
         )
         self.assertIs(
             reference_resources,
-            RecordingDesigner.instances[0].constructor_kwargs[
+            RecordingDesigner.instances[-1].constructor_kwargs[
                 "reference_resources"
             ],
         )

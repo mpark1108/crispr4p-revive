@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 from crispr4p.crispr4p import NGG, PrimerDesign
 from crispr4p.guides import is_match, match_guide
@@ -73,23 +72,23 @@ class TestGuideMatching(unittest.TestCase):
         self.assertTrue(is_match("AAAA", "AAAT", 1))
         self.assertTrue(is_match("AAAA", "AAAT", 2))
 
-    def test_legacy_primer_design_methods_delegate_to_public_functions(self):
+    def test_legacy_mismatch_allowance(self):
         designer = PrimerDesign.__new__(PrimerDesign)
-        designer.NGGs = self.index
-        sentinel = (self.guide, {8: []})
+        two_mismatches = NGG("I", 4, 1, replace_base(replace_base(SEED, 0), 8), "TGG")
+        proximal_mismatch = NGG("I", 5, 1, replace_base(SEED, 19), "TGG")
+        designer.NGGs = {
+            SEED[-8:]: self.bucket + (two_mismatches,),
+            proximal_mismatch.seed[-8:]: (proximal_mismatch,),
+        }
+        _, table = designer._single_table_worker(self.guide, 2)
 
-        with patch(
-            "crispr4p.crispr4p.match_guide",
-            return_value=sentinel,
-        ) as matcher:
-            result = designer._single_table_worker(self.guide, 2)
-
-        matcher.assert_called_once_with(self.guide, self.index, 2)
-        self.assertIs(sentinel, result)
         self.assertEqual(
-            is_match("AAAA", "AAAT", 1),
-            PrimerDesign.genomeCompare("AAAA", "AAAT", 1),
+            {8: 5, 10: 4, 12: 4, 14: 4, 16: 4, 18: 4, 20: 4},
+            {length: len(hits) for length, hits in table.items()},
         )
+        self.assertNotIn(proximal_mismatch, table[8])
+        self.assertFalse(PrimerDesign.genomeCompare("AAAA", "AATT", 1))
+        self.assertTrue(PrimerDesign.genomeCompare("AAAA", "AATT", 2))
 
 
 if __name__ == "__main__":

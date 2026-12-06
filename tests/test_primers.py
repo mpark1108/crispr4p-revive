@@ -1,7 +1,6 @@
 import unittest
 from unittest.mock import Mock, patch
 
-import crispr4p.crispr4p as legacy_core
 from crispr4p.crispr4p import PrimerDesign, chromosomeFasta
 from crispr4p.primers import FlankError, build_hr_dna, checking_primers
 
@@ -138,9 +137,10 @@ class TestPrimerComputations(unittest.TestCase):
         )
 
         sequence_args, global_args = primer_designer.call_args.args
+        sequence_args = {key: value for key, value in sequence_args.items()
+                         if key != "SEQUENCE_ID"}
         self.assertEqual(
             {
-                "SEQUENCE_ID": "MH1000",
                 "SEQUENCE_TEMPLATE": "A" * 300 + "C" * 300,
                 "SEQUENCE_INCLUDED_REGION": [0, 600],
                 "SEQUENCE_EXCLUDED_REGION": [[220, 160]],
@@ -223,52 +223,6 @@ class TestPrimerComputations(unittest.TestCase):
         self.assertEqual(1, len(first))
         self.assertEqual("L0", first[0]["PRIMER_LEFT_0_SEQUENCE"])
         self.assertEqual([], empty)
-
-    def test_primer_design_methods_remain_legacy_adapters(self):
-        chromosome = chromosomeFasta("synthetic description\n" + SEQUENCE)
-        designer = PrimerDesign.__new__(PrimerDesign)
-        designer._numAlternativeCheckings = 2
-        hr_sentinel = object()
-        primer_sentinel = object()
-
-        with patch(
-            "crispr4p.crispr4p.build_hr_dna",
-            return_value=hr_sentinel,
-        ) as build_hr:
-            hr_result = designer.HR_DNA(
-                chromosome,
-                PUBLIC_START,
-                PUBLIC_END,
-            )
-
-        self.assertIs(hr_sentinel, hr_result)
-        build_hr.assert_called_once_with(
-            chromosome.sequence,
-            START,
-            END,
-            designer.sequenceComplement_,
-        )
-
-        with patch(
-            "crispr4p.crispr4p.checking_primers",
-            return_value=primer_sentinel,
-        ) as design_checking:
-            primer_result = designer.CheckingPrimersWidth_(
-                chromosome,
-                PUBLIC_START,
-                PUBLIC_END,
-                WIDTH,
-            )
-
-        self.assertIs(primer_sentinel, primer_result)
-        design_checking.assert_called_once_with(
-            chromosome.sequence,
-            START,
-            END,
-            WIDTH,
-            designer._numAlternativeCheckings,
-            primer_designer=legacy_core._design_primers,
-        )
 
     def test_default_checking_width_remains_300(self):
         chromosome = chromosomeFasta("synthetic description\n" + SEQUENCE)

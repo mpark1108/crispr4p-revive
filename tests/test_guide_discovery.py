@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 from crispr4p.crispr4p import NGG, PrimerDesign, chromosomeFasta
 from crispr4p.guides import (
@@ -191,57 +190,6 @@ class TestGuideDiscovery(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "No nGG found in your input"):
             designer._getUserNGGs(chromosome, 1, 100)
         self.assertEqual([], designer.userNGGs)
-
-    def test_primer_design_methods_remain_legacy_adapters(self):
-        sequence = synthetic_sequence()
-        chromosome = chromosomeFasta("synthetic description\n" + sequence)
-        designer = PrimerDesign.__new__(PrimerDesign)
-        designer.userNGGs = []
-        guide = NGG("synthetic", 51, 1, PLUS_GUIDE, "TGG")
-        discovered = [guide]
-
-        with patch(
-            "crispr4p.crispr4p.find_guides",
-            return_value=discovered,
-        ) as discover:
-            result = designer._getUserNGGs(
-                chromosome,
-                1,
-                len(sequence),
-            )
-
-        self.assertIsNone(result)
-        self.assertIs(discovered, designer.userNGGs)
-        discover.assert_called_once_with(
-            chromosome.sequence,
-            chromosome.name,
-            0,
-            len(sequence) - 1,
-            hit_factory=NGG,
-            reverse_complement=designer.reverseComplement,
-            seed_length=20,
-        )
-
-        sentinel = object()
-        with patch(
-            "crispr4p.crispr4p.guide_primers",
-            return_value=sentinel,
-        ) as build_primer:
-            result = designer.getPrimerGRNA(
-                chromosome,
-                1,
-                len(sequence),
-                guide,
-            )
-
-        self.assertIs(sentinel, result)
-        build_primer.assert_called_once_with(
-            chromosome.sequence,
-            0,
-            len(sequence) - 1,
-            guide,
-            designer.reverseComplement,
-        )
 
 
 if __name__ == "__main__":
