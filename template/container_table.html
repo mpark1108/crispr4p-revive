@@ -57,7 +57,7 @@
   </fieldset>
 
   <h3 id="deletion_header" class="toggle_header" style="display: none;">
-    <button type="button" class="toggle_button" aria-expanded="false" aria-controls="deletion_design" onclick="toggle_interface(document.getElementById('deletion_design'), this)">Deletion Design &mdash; Original CRISPR4P</button>
+    <button type="button" class="toggle_button" aria-expanded="false" aria-controls="deletion_design" onclick="toggle_interface(document.getElementById('deletion_design'), this)">Deletion Design</button>
   </h3>
   <div id="deletion_design" class="workflow_section" style="display: none;">
     <h5>Traditional sgRNA cloning oligos</h5>
@@ -764,6 +764,8 @@
 
       if (vector === "pMZ379") {
         deletion_header.style.display = "";
+        document.getElementById("deletion_design").style.display = "";
+        deletion_header.querySelector("button").setAttribute("aria-expanded", "true");
       } else if (vector === "pLSB") {
         spedit_oligos.style.display = "";
         cassette_setup.style.display = "";
@@ -1329,7 +1331,7 @@
       if (vector === "pMZ379") {
         report_section(
           lines,
-          "DELETION DESIGN — ORIGINAL CRISPR4P",
+          "DELETION DESIGN",
           "deletion_design"
         );
       } else if (vector === "pLSB") {
